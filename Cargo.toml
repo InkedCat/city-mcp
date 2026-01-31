@@ -1,0 +1,29 @@
+[package]
+name = "city-mcp"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+schemars = "1.2.0"
+serde = { version = "1.0.228", features = ["derive"] }
+tokio = { version = "1.49.0", features = ["full"] }
+rmcp = { version = "0.12.0", features = [
+    "server",
+    "macros",
+    "client",
+    "transport-io",
+    "transport-streamable-http-server",
+    "auth",
+    "elicitation",
+    "schemars",
+] }
+anyhow = "1.0.100"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "std", "fmt"] }
+tracing = "0.1.44"
+serde_json = "1.0.149"
+axum = { version = "0.8.8", features = ["macros"] }
+tokio-util = "0.7.18"
+tower-http = { version = "0.6.8", features = ["cors"] }
+scraper = "0.25.0"
+reqwest = "0.13.1"
+fuzzy-matcher = "0.3.7"
