@@ -10,6 +10,9 @@ use rmcp::{
     tool, tool_handler, tool_router,
 };
 use serde_json::json;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::RwLock;
 
 use crate::numbeo_scraper::{extract_all_cities, extract_city_index, fetch_numbeo_cities};
 
@@ -20,13 +23,21 @@ pub struct CityScoreRequest {
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct ListCitiesRequest {
-    #[schemars(description = "Maximum number of cities to return (optional, returns all if not specified)")]
+    #[schemars(
+        description = "Maximum number of cities to return (optional, returns all if not specified)"
+    )]
     pub limit: Option<usize>,
+}
+
+struct CachedData {
+    html: String,
+    timestamp: Instant,
 }
 
 #[derive(Clone)]
 pub struct City {
     tool_router: ToolRouter<City>,
+    cache: Arc<RwLock<Option<CachedData>>>,
 }
 
 #[tool_router]
@@ -35,7 +46,34 @@ impl City {
     pub fn new() -> Self {
         Self {
             tool_router: Self::tool_router(),
+            cache: Arc::new(RwLock::new(None)),
         }
+    }
+
+    async fn get_cached_html(&self) -> Result<String, anyhow::Error> {
+        const CACHE_DURATION: Duration = Duration::from_secs(5 * 60); // 5 minutes
+
+        // Check if cache is valid
+        {
+            let cache_guard = self.cache.read().await;
+            if let Some(cached) = cache_guard.as_ref() {
+                if cached.timestamp.elapsed() < CACHE_DURATION {
+                    return Ok(cached.html.clone());
+                }
+            }
+        }
+
+        // Cache is invalid or doesn't exist, fetch new data
+        let html = fetch_numbeo_cities().await?;
+
+        // Update cache
+        let mut cache_guard = self.cache.write().await;
+        *cache_guard = Some(CachedData {
+            html: html.clone(),
+            timestamp: Instant::now(),
+        });
+
+        Ok(html)
     }
 
     fn _create_resource_text(&self, uri: &str, name: &str) -> Resource {
@@ -47,7 +85,7 @@ impl City {
         &self,
         Parameters(ListCitiesRequest { limit }): Parameters<ListCitiesRequest>,
     ) -> Result<CallToolResult, McpError> {
-        let html: String = match fetch_numbeo_cities().await {
+        let html: String = match self.get_cached_html().await {
             Ok(result) => result,
             Err(error) => {
                 return Err(McpError::internal_error(
@@ -79,7 +117,7 @@ impl City {
         &self,
         Parameters(CityScoreRequest { city }): Parameters<CityScoreRequest>,
     ) -> Result<CallToolResult, McpError> {
-        let html: String = match fetch_numbeo_cities().await {
+        let html: String = match self.get_cached_html().await {
             Ok(result) => result,
             Err(error) => {
                 return Err(McpError::internal_error(
@@ -91,10 +129,16 @@ impl City {
 
         let result = extract_city_index(&html, &city);
         match result {
-            Ok(value) => Ok(CallToolResult::success(vec![Content::text(format!(
-                "Safety score for {}: {}",
-                value.0, value.1
-            ))])),
+            Ok(value) => {
+                let response = json!({
+                    "text": format!("Safety score for {}: {}", value.0, value.1),
+                    "score": value.1,
+                    "city": value.0
+                });
+                Ok(CallToolResult::success(vec![Content::text(
+                    response.to_string(),
+                )]))
+            }
             Err(error) => Err(McpError::invalid_params(
                 format!("City '{}' not found in the database", city),
                 Some(serde_json::Value::Object(
