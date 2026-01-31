@@ -1,0 +1,11 @@
+target/
+.git/
+.gitignore
+*.md
+README*
+LICENSE
+.env
+docker-compose.yml
+Dockerfile
+.dockerignore
+n8n-local-files/

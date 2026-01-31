@@ -1,0 +1,46 @@
+services:
+    n8n:
+        image: n8nio/n8n:latest
+        container_name: n8n
+        ports:
+            - "5678:5678"
+        environment:
+            - N8N_HOST=0.0.0.0
+            - N8N_PORT=5678
+            - N8N_PROTOCOL=http
+            - NODE_ENV=production
+            - WEBHOOK_URL=http://localhost:5678/
+            - GENERIC_TIMEZONE=UTC
+            - TAVILY_API_KEY=${TAVILY_API_KEY}
+            - LLM_API_KEY=${LLM_API_KEY}
+            - MCP_SERVER_URL=http://city-mcp:8000
+            - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+        volumes:
+            - n8n_data:/home/node/.n8n
+            - ./n8n-local-files:/files
+        networks:
+            - mcp-network
+        restart: unless-stopped
+
+    city-mcp:
+        build:
+            context: .
+            dockerfile: Dockerfile
+        container_name: city-mcp
+        ports:
+            - "8000:8000"
+        environment:
+            - RUST_LOG=info
+        networks:
+            - mcp-network
+        restart: unless-stopped
+        depends_on:
+            - n8n
+
+volumes:
+    n8n_data:
+        driver: local
+
+networks:
+    mcp-network:
+        driver: bridge
