@@ -1,0 +1,663 @@
+{
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Démarrage manuel",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -384,
+        560
+      ],
+      "id": "a74835df-616d-49ef-af0d-6ea650902c9a"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Configuration\nconst cities = ['Berlin', 'New York', 'Barcelona', 'Amsterdam', 'Tokyo'];\nconst technologies = ['crypto', 'devops', 'cybersecurity', 'iot', 'ai'];\n\n// Générer toutes les combinaisons\nconst combinations = [];\nfor (const city of cities) {\n  for (const tech of technologies) {\n    combinations.push({\n      city: city,\n      technology: tech,\n      searchQuery: `stage ${tech} ${city} 2026 internship`\n    });\n  }\n}\n\nreturn combinations.map(combo => ({ json: combo }));"
+      },
+      "name": "Générer Combinaisons",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -192,
+        560
+      ],
+      "id": "973db384-f064-4ead-8db5-c4314deffa91"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all(); // Get all items from previous node\n\nconst extractedResults = items.map(item => {\n  const data = item.json;\n\n  const split = data.query.split(' ');\n  const city = split[2];\n  const technology = split[1];\n  \n  return {\n    query: data.query,\n    city: city,\n    technology: technology,\n    response_time: data.response_time,\n    top_results: data.results.slice(0, 5).map((result, index) => ({\n      rank: index + 1,\n      title: result.title,\n      url: result.url,\n      content: result.content,\n      score: result.score,\n      city: city,\n      technology: technology\n    }))\n  };\n});\n\nreturn extractedResults.map(result => ({ json: result }));"
+      },
+      "name": "Extraire Top 5",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        192,
+        560
+      ],
+      "id": "98d54c57-7f59-4b6a-adba-1e2ddd31afae"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.city_score }}",
+              "rightValue": 140,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "id": "ce43d581-db54-4db9-9c2e-470ec2b6adef"
+            },
+            {
+              "leftValue": "={{ $json.score }}",
+              "rightValue": 0.8,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "id": "d6208ba8-82af-48b8-b433-ba0bae45c17e"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Filtrage Critères",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [
+        800,
+        560
+      ],
+      "id": "38557101-2b29-4f87-8843-92429847d28e"
+    },
+    {
+      "parameters": {
+        "query": "={{ $json.searchQuery }}",
+        "options": {}
+      },
+      "type": "@tavily/n8n-nodes-tavily.tavily",
+      "typeVersion": 1,
+      "position": [
+        0,
+        560
+      ],
+      "id": "c950df50-da57-4d89-ad8d-b4eefc8f4b67",
+      "name": "Search",
+      "retryOnFail": true,
+      "credentials": {
+        "tavilyApi": {
+          "id": "JgpKSAb6t4qWKOTC",
+          "name": "Tavily account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "endpointUrl": "={{ $env.MCP_SERVER_URL }}/mcp",
+        "tool": {
+          "__rl": true,
+          "value": "find_city_score",
+          "mode": "list",
+          "cachedResultName": "find_city_score"
+        },
+        "parameters": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "city": "={{ $json.city }}"
+          },
+          "matchingColumns": [
+            "city"
+          ],
+          "schema": [
+            {
+              "id": "city",
+              "displayName": "city",
+              "defaultMatch": false,
+              "required": true,
+              "display": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.mcpClient",
+      "typeVersion": 1,
+      "position": [
+        336,
+        848
+      ],
+      "id": "5d046917-3974-4dd7-b5ee-0a3aa3180f30",
+      "name": "MCP Client",
+      "alwaysOutputData": false,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "top_results",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        144,
+        784
+      ],
+      "id": "fe077e5a-4b05-4e49-92a5-2527d97f4013",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        624,
+        560
+      ],
+      "id": "2033cbbc-bc4c-47cd-9d01-00fe5c150ec6",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "06cd554a-4a05-4dd7-99b4-95d910cce4ca",
+              "name": "city_score",
+              "value": "={{ $json.content[0].text.score }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        480,
+        848
+      ],
+      "id": "ee6c00f4-e60f-407f-a6c1-16bcb74ed9a8",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        992,
+        560
+      ],
+      "id": "1b9049f4-02ab-41c7-ba61-a10dfea5db51",
+      "name": "Aggregate"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Extract the information needed to decide if the job is good or not (salary, date, skills, etc.) from this JSON list and put them into a JSON array:\n\n{{ $json.toJsonString() }}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        1136,
+        560
+      ],
+      "id": "999e2e0d-fea3-4a53-a087-e88b2fe08078",
+      "name": "LLM Extraction Infos",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "I491W80V9yXXnspM",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Here is the answer from another LLM, it gives informations for each job. Your goal is to create a short summary of each job and its company and aggregate it inside a JSON array (format of the JSON objects { \"job_description\": \"...\", \"company_description\": \"...\"}):\n\n{{ $json.content.parts[0].text }}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        1456,
+        432
+      ],
+      "id": "a0881b3d-76b4-4d05-b39f-9e95ca5eb563",
+      "name": "LLM Résumé",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "I491W80V9yXXnspM",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Here is a JSON array listing informations about jobs and a description about it, give the number of job offer, the top 3 recommended job offer and some stats about the most represented city and salary ranges. All of that in a limit of 1900 characters.\n\n{{ $json.data.toJsonString() }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        2224,
+        544
+      ],
+      "id": "98a69d5d-c36f-4d52-8c62-eee7a662ca17",
+      "name": "LLM Résumé global",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "I491W80V9yXXnspM",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {
+          "fileName": "summary.csv"
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        2080,
+        672
+      ],
+      "id": "07f60213-6144-4c91-9c4e-c170a76cc04f",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1888,
+        544
+      ],
+      "id": "26c6b262-c909-4773-b97d-24c92fdb3a31",
+      "name": "Merge1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawText = $input.item.json.content.parts[0].text;\nconst parsedData = JSON.parse(rawText);\nreturn parsedData.map(job => {\n  return {\n    json: job\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        560
+      ],
+      "id": "a8e8453b-7623-4129-90a4-ca59a9694bf0",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawText = $input.item.json.content.parts[0].text;\nconst parsedData = JSON.parse(rawText);\nreturn parsedData.map(job => {\n  return {\n    json: job\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1728,
+        432
+      ],
+      "id": "21940ac6-71c0-4e37-8c11-ae8d30b25652",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "content": "=New job offers !\n\n{{ $json.content.parts[0].text }}",
+        "options": {},
+        "files": {
+          "values": [
+            {}
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        544
+      ],
+      "id": "538a87b8-d803-4592-86b5-22237fc8e99d",
+      "name": "Discord",
+      "webhookId": "cb01f10e-4724-46be-a582-a1548cc955ec",
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "tQnd7yxUYyFZfpEv",
+          "name": "Discord Webhook account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        2080,
+        544
+      ],
+      "id": "e8d9160e-19fd-4c12-8d9a-b63a00bfe3b5",
+      "name": "Aggregate1"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        2496,
+        656
+      ],
+      "id": "38e7b302-4d10-4112-aee5-360b096559a3",
+      "name": "Merge2"
+    }
+  ],
+  "connections": {
+    "Démarrage manuel": {
+      "main": [
+        [
+          {
+            "node": "Générer Combinaisons",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Générer Combinaisons": {
+      "main": [
+        [
+          {
+            "node": "Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraire Top 5": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrage Critères": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search": {
+      "main": [
+        [
+          {
+            "node": "Extraire Top 5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP Client": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "MCP Client",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Filtrage Critères",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Aggregate": {
+      "main": [
+        [
+          {
+            "node": "LLM Extraction Infos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM Extraction Infos": {
+      "main": [
+        [
+          {
+            "node": "LLM Résumé",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM Résumé": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM Résumé global": {
+      "main": [
+        [
+          {
+            "node": "Merge2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Merge2",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Aggregate1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Discord": {
+      "main": [
+        []
+      ]
+    },
+    "Aggregate1": {
+      "main": [
+        [
+          {
+            "node": "LLM Résumé global",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge2": {
+      "main": [
+        [
+          {
+            "node": "Discord",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4e4a81317fc42ec893678b48ded753a6820e1c01c937a27fedb7666044f79114"
+  }
+}
